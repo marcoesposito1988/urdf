@@ -73,5 +73,7 @@ size_t URDFXMLParser::might_handle(const std::string & data)
 }
 }  // namespace urdf
 
+#ifdef HAS_ROS
 #include <pluginlib/class_list_macros.hpp>  // NOLINT
 PLUGINLIB_EXPORT_CLASS(urdf::URDFXMLParser, urdf::URDFParser)
+#endif

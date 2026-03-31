@@ -1,10 +1,13 @@
 cmake_minimum_required(VERSION 3.20)
 project(urdf)
 
-find_package(ament_cmake_ros REQUIRED)
-find_package(pluginlib REQUIRED)
-find_package(rcutils REQUIRED)
-find_package(urdf_parser_plugin REQUIRED)
+find_package(ament_cmake_ros)
+if(ament_cmake_ros_FOUND)
+  set(HAS_ROS true)
+  find_package(pluginlib REQUIRED)
+  find_package(rcutils REQUIRED)
+  find_package(urdf_parser_plugin REQUIRED)
+endif()
 find_package(urdfdom REQUIRED)
 find_package(urdfdom_headers REQUIRED)
 find_package(TinyXML2 REQUIRED)
@@ -42,11 +45,17 @@ target_link_libraries(${PROJECT_NAME} PUBLIC
   urdfdom::urdfdom_model
 )
 target_link_libraries(${PROJECT_NAME} PRIVATE
-  urdf_parser_plugin::urdf_parser_plugin
   urdfdom_headers::urdfdom_headers
-  pluginlib::pluginlib
-  rcutils::rcutils
 )
+
+if(HAS_ROS)
+  target_link_libraries(${PROJECT_NAME} PRIVATE
+          pluginlib::pluginlib
+          rcutils::rcutils
+          urdf_parser_plugin::urdf_parser_plugin
+  )
+  target_compile_definitions(${PROJECT_NAME} PRIVATE HAS_ROS)
+endif()
 
 if(WIN32)
   target_compile_definitions(${PROJECT_NAME} PRIVATE "URDF_BUILDING_DLL")
@@ -56,30 +65,36 @@ if(APPLE)
   set_target_properties(${PROJECT_NAME} PROPERTIES LINK_FLAGS "-undefined dynamic_lookup")
 endif()
 
+if(HAS_ROS)
 add_library(urdf_xml_parser SHARED
   src/urdf_plugin.cpp
 )
 target_link_libraries(urdf_xml_parser PRIVATE
   ${PROJECT_NAME}
-  pluginlib::pluginlib
   tinyxml2::tinyxml2
   urdf_parser_plugin::urdf_parser_plugin
 )
+
+  target_link_libraries(urdf_xml_parser PRIVATE
+          ${PROJECT_NAME}
+          pluginlib::pluginlib
+  )
 
 install(TARGETS urdf_xml_parser
   ARCHIVE DESTINATION lib
   LIBRARY DESTINATION lib
   RUNTIME DESTINATION bin)
+endif()
 
 install(TARGETS ${PROJECT_NAME} EXPORT ${PROJECT_NAME}
-  ARCHIVE DESTINATION lib
-  LIBRARY DESTINATION lib
-  RUNTIME DESTINATION bin)
+        ARCHIVE DESTINATION lib
+        LIBRARY DESTINATION lib
+        RUNTIME DESTINATION bin)
 
 install(DIRECTORY include/
   DESTINATION include/${PROJECT_NAME})
 
-if(BUILD_TESTING)
+if(HAS_ROS AND BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
   set(ament_cmake_cppcheck_LANGUAGE "c++")
   ament_lint_auto_find_test_dependencies()
@@ -111,17 +126,38 @@ if(BUILD_TESTING)
   endif()
 endif()
 
-# Export old-style CMake variables
-ament_export_include_directories("include/${PROJECT_NAME}")
-ament_export_libraries(${PROJECT_NAME})
+if(HAS_ROS)
+  # Export old-style CMake variables
+  ament_export_include_directories("include/${PROJECT_NAME}")
+  ament_export_libraries(${PROJECT_NAME})
 
-# Export modern CMake targets
-ament_export_targets(${PROJECT_NAME})
+  # Export modern CMake targets
+  ament_export_targets(${PROJECT_NAME})
 
-ament_export_dependencies(urdf_parser_plugin)
-ament_export_dependencies(urdfdom)
-ament_export_dependencies(urdfdom_headers)
+  ament_export_dependencies(urdf_parser_plugin)
+  ament_export_dependencies(urdfdom)
+  ament_export_dependencies(urdfdom_headers)
 
-pluginlib_export_plugin_description_file(urdf_parser_plugin "urdf_parser_description.xml")
+  pluginlib_export_plugin_description_file(urdf_parser_plugin "urdf_parser_description.xml")
 
-ament_package()
+  ament_package()
+else()
+  install(
+          EXPORT ${PROJECT_NAME}
+          FILE urdfTargets.cmake
+          DESTINATION "${CMAKE_INSTALL_PREFIX}/CMake"
+          NAMESPACE urdf::
+  )
+
+  include(CMakePackageConfigHelpers)
+  configure_package_config_file(
+          cmake/urdfConfig.cmake.in
+          "${CMAKE_CURRENT_BINARY_DIR}/urdfConfig.cmake"
+          INSTALL_DESTINATION "${CMAKE_INSTALL_PREFIX}/CMake"
+  )
+
+  install(
+          FILES "${CMAKE_CURRENT_BINARY_DIR}/urdfConfig.cmake"
+          DESTINATION "${CMAKE_INSTALL_PREFIX}/CMake"
+  )
+endif()

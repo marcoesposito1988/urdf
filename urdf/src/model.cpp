@@ -31,7 +31,14 @@
 
 #include "urdf/model.hpp"
 
+#ifdef HAS_ROS
 #include <rcutils/logging_macros.h>
+#else
+#include <console_bridge/console.h>
+#define RCUTILS_LOG_ERROR_NAMED CONSOLE_BRIDGE_logError
+#define RCUTILS_LOG_WARN_NAMED CONSOLE_BRIDGE_logWarn
+#define RCUTILS_LOG_DEBUG_NAMED CONSOLE_BRIDGE_logDebug
+#endif
 
 #include <cassert>
 #include <fstream>
@@ -41,8 +48,53 @@
 #include <utility>
 #include <vector>
 
+#ifdef HAS_ROS
 #include "urdf_parser_plugin/parser.hpp"
 #include "pluginlib/class_loader.hpp"
+#else
+
+namespace urdf {
+/** \brief Base class for URDF parsers */
+class URDFParser
+{
+public:
+  URDFParser()
+  {
+  }
+  virtual ~URDFParser()
+  {
+  }
+
+  /// \brief Load Model from string
+  /// \return nullptr and write to stderr if the given string is invalid
+  virtual urdf::ModelInterfaceSharedPtr parse(const std::string & data) = 0;
+
+  /// \brief Indicate if data is meant to be parsed by this parser
+  /// \return The position in the string that the plugin became confident the
+  ///         data is intended to be parsed by it.
+  ///         For example, the plugin parsing COLLADA files might return the
+  ///         position in the string that the '<COLLADA>' xml tag was found.
+  ///         Smaller values are interpretted as more confidence, and the
+  ///         plugin with the smallest value is used to parse the data.
+  ///         If a plugin believes data is not meant for it, then it should
+  ///         return a value greater than or equal to data.size().
+  virtual size_t might_handle(const std::string & data) = 0;
+};
+
+}
+
+class URDFXMLParser final : public urdf::URDFParser
+{
+public:
+  URDFXMLParser() = default;
+
+  ~URDFXMLParser() = default;
+
+  urdf::ModelInterfaceSharedPtr parse(const std::string & xml_string) override;
+
+  size_t might_handle(const std::string & data) override;
+};
+#endif
 
 // Windows has preprocessor defines for "max", which conflicts with
 // several things (one of them being std::numeric_limits<T>::max()).  Since
@@ -58,16 +110,21 @@ class ModelImplementation final
 {
 public:
   ModelImplementation()
+#ifdef HAS_ROS
   : loader_("urdf_parser_plugin", "urdf::URDFParser")
+#endif
+
   {
   }
 
   ~ModelImplementation() = default;
 
+#ifdef HAS_ROS
   pluginlib::UniquePtr<urdf::URDFParser> load_plugin(const std::string & plugin_name);
 
   // Loader used to get plugins
   pluginlib::ClassLoader<urdf::URDFParser> loader_;
+#endif
 };
 
 
@@ -120,6 +177,7 @@ bool Model::initFile(const std::string & filename)
   }
 }
 
+#ifdef HAS_ROS
 pluginlib::UniquePtr<urdf::URDFParser>
 ModelImplementation::load_plugin(const std::string & plugin_name)
 {
@@ -132,10 +190,13 @@ ModelImplementation::load_plugin(const std::string & plugin_name)
   }
   return plugin_instance;
 }
+#endif
 
 bool Model::initString(const std::string & data)
 {
   urdf::ModelInterfaceSharedPtr model;
+
+#ifdef HAS_ROS
 
   size_t best_score = std::numeric_limits<size_t>::max();
   auto best_plugin = pluginlib::UniquePtr<urdf::URDFParser>{nullptr};
@@ -170,14 +231,23 @@ bool Model::initString(const std::string & data)
     return false;
   }
 
-  model = best_plugin->parse(data);
-
   // copy data from model into this object
   if (!model) {
     RCUTILS_LOG_WARN_NAMED(
       "urdf", "Failed to parse robot description using: %s\n", best_plugin_name.c_str());
     return false;
   }
+  model = best_plugin->parse(data);
+
+#else
+  URDFXMLParser parser;
+  model = parser.parse(data);
+  if (!model) {
+    RCUTILS_LOG_WARN_NAMED(
+      "urdf", "Failed to parse robot description using URDFXMLParser");
+    return false;
+  }
+#endif
 
   this->links_ = model->links_;
   this->joints_ = model->joints_;
