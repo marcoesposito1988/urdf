@@ -55,6 +55,8 @@ if(HAS_ROS)
           urdf_parser_plugin::urdf_parser_plugin
   )
   target_compile_definitions(${PROJECT_NAME} PRIVATE HAS_ROS)
+else()
+  target_sources(${PROJECT_NAME} PRIVATE src/urdf_plugin.cpp)
 endif()
 
 if(WIN32)
@@ -66,24 +68,24 @@ if(APPLE)
 endif()
 
 if(HAS_ROS)
-add_library(urdf_xml_parser SHARED
-  src/urdf_plugin.cpp
-)
-target_link_libraries(urdf_xml_parser PRIVATE
-  ${PROJECT_NAME}
-  tinyxml2::tinyxml2
-  urdf_parser_plugin::urdf_parser_plugin
-)
-
+  add_library(urdf_xml_parser SHARED
+    src/urdf_plugin.cpp
+  )
   target_link_libraries(urdf_xml_parser PRIVATE
-          ${PROJECT_NAME}
-          pluginlib::pluginlib
+    ${PROJECT_NAME}
+    tinyxml2::tinyxml2
+    urdf_parser_plugin::urdf_parser_plugin
   )
 
-install(TARGETS urdf_xml_parser
-  ARCHIVE DESTINATION lib
-  LIBRARY DESTINATION lib
-  RUNTIME DESTINATION bin)
+    target_link_libraries(urdf_xml_parser PRIVATE
+            ${PROJECT_NAME}
+            pluginlib::pluginlib
+    )
+
+  install(TARGETS urdf_xml_parser
+    ARCHIVE DESTINATION lib
+    LIBRARY DESTINATION lib
+    RUNTIME DESTINATION bin)
 endif()
 
 install(TARGETS ${PROJECT_NAME} EXPORT ${PROJECT_NAME}

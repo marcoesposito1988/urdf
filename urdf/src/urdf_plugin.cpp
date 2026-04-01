@@ -27,26 +27,11 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
 
+#include "urdf_plugin.hpp"
 #include <tinyxml2.h>
-#include <urdf_parser/urdf_parser.h>
-
-#include <string>
-
-#include <urdf_parser_plugin/parser.hpp>
 
 namespace urdf
 {
-class URDFXMLParser final : public urdf::URDFParser
-{
-public:
-  URDFXMLParser() = default;
-
-  ~URDFXMLParser() = default;
-
-  urdf::ModelInterfaceSharedPtr parse(const std::string & xml_string) override;
-
-  size_t might_handle(const std::string & data) override;
-};
 
 urdf::ModelInterfaceSharedPtr URDFXMLParser::parse(const std::string & xml_string)
 {
